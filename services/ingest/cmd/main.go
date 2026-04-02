@@ -3,11 +3,12 @@ package main
 import (
 	"log"
 	"os"
+	"time"
 
-	"vehicle-system/shared/database"
-	"vehicle-system/shared/models"
 	"vehicle-system/services/ingest/internal/mqtt"
 	"vehicle-system/services/ingest/internal/repository"
+	"vehicle-system/shared/database"
+	"vehicle-system/shared/models"
 
 	"github.com/joho/godotenv"
 )
@@ -32,13 +33,14 @@ func main() {
 	client := mqtt.NewClient(broker)
 
 	// subscribe
-	mqtt.Subscribe(client, "vehicles/location", func(msg mqtt.VehicleMessage) {
+	mqtt.Subscribe(client, "/fleet/vehicle/+/location", func(msg mqtt.VehicleMessage) {
 		log.Println("received:", msg)
 
 		data := models.VehicleLocation{
 			VehicleID: msg.VehicleID,
 			Latitude:  msg.Latitude,
 			Longitude: msg.Longitude,
+			CreatedAt: time.Unix(msg.Timestamp, 0),
 		}
 
 		err := repo.Insert(&data)
