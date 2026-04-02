@@ -1,12 +1,14 @@
-FROM golang:1.22-alpine
+FROM golang:1.24-alpine
 
 WORKDIR /app
 
-COPY go.mod ./
-RUN go mod tidy
+COPY go.mod go.sum ./
+RUN go mod download
 
 COPY . .
 
-RUN go build -o app ./cmd
+WORKDIR /app/services/ingest
 
-CMD ["./app"]
+RUN go build -o main ./cmd
+
+CMD ["./main"]

@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	godotenv.Load(".env")
+	godotenv.Load(".env.docker")
 
 	url := "amqp://guest:guest@" + os.Getenv("RABBITMQ_HOST") + ":5672/"
 

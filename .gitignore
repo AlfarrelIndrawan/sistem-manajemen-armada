@@ -5,6 +5,7 @@ bin/
 
 # env
 .env
+.env.docker
 
 # Docker
 *.log

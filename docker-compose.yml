@@ -27,35 +27,41 @@ services:
     container_name: rabbitmq
     ports:
       - "5672:5672"
-      - "15672:15672" # dashboard
+      - "15672:15672"
 
   ingest:
-    build: ./services/ingest
+    build:
+      context: .
+      dockerfile: services/ingest/Dockerfile
     container_name: ingest
     depends_on:
-      - postgres
       - mqtt
+      - postgres
     env_file:
-      - .env
+      - .env.docker
 
   api:
-    build: ./services/api
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
     container_name: api
-    ports:
-      - "8080:8080"
     depends_on:
       - postgres
       - rabbitmq
+    ports:
+      - "8080:8080"
     env_file:
-      - .env
+      - .env.docker
 
   worker:
-    build: ./services/worker
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
     container_name: worker
     depends_on:
       - rabbitmq
     env_file:
-      - .env
+      - .env.docker
 
   migrate:
     image: migrate/migrate

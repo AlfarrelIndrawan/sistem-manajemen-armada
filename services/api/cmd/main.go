@@ -14,7 +14,7 @@ import (
 )
 
 func main() {
-	godotenv.Load(".env")
+	godotenv.Load(".env.docker")
 
 	db, err := database.NewPostgres()
 	if err != nil {

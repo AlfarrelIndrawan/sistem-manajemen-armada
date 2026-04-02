@@ -2,7 +2,9 @@ package database
 
 import (
 	"fmt"
+	"log"
 	"os"
+	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -20,5 +22,19 @@ func NewPostgres() (*gorm.DB, error) {
 		host, user, pass, dbname, port,
 	)
 
-	return gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	var db *gorm.DB
+	var err error
+
+	for i := 0; i < 10; i++ {
+		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
+		if err == nil {
+			log.Println("Connected to PostgreSQL")
+			return db, nil
+		}
+
+		log.Println("Waiting for DB...", err)
+		time.Sleep(2 * time.Second)
+	}
+
+	return nil, err
 }

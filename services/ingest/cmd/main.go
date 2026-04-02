@@ -14,7 +14,7 @@ import (
 
 func main() {
 	// load env
-	err := godotenv.Load(".env")
+	err := godotenv.Load(".env.docker")
 	if err != nil {
 		log.Println("no .env file found")
 	}

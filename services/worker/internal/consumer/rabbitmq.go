@@ -2,6 +2,7 @@ package consumer
 
 import (
 	"log"
+	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -12,7 +13,19 @@ type Consumer struct {
 }
 
 func NewConsumer(url string) *Consumer {
-	conn, err := amqp.Dial(url)
+	var conn *amqp.Connection
+	var err error
+
+	for i := 0; i < 10; i++ {
+		conn, err = amqp.Dial(url)
+		if err == nil {
+			break
+		}
+
+		log.Println("Waiting for RabbitMQ...", err)
+		time.Sleep(2 * time.Second)
+	}
+
 	if err != nil {
 		log.Fatal("RabbitMQ connection error:", err)
 	}
@@ -21,6 +34,8 @@ func NewConsumer(url string) *Consumer {
 	if err != nil {
 		log.Fatal("Channel error:", err)
 	}
+
+	log.Println("Connected to RabbitMQ")
 
 	return &Consumer{conn: conn, ch: ch}
 }
@@ -59,12 +74,6 @@ func (c *Consumer) Start() {
 	go func() {
 		for d := range msgs {
 			log.Println("Received event:", string(d.Body))
-
-			// TODO: process logic
-			// contoh:
-			// - kirim notifikasi
-			// - simpan ke log table
-			// - trigger alert
 		}
 	}()
 
