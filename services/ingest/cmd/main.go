@@ -1,78 +1,127 @@
 package main
 
 import (
-	"encoding/json"
-	"fmt"
-	"math/rand"
+	"log"
 	"os"
+	"strconv"
 	"time"
 
-	mqtt "github.com/eclipse/paho.mqtt.golang"
+	"vehicle-system/services/ingest/internal/mqtt"
+	"vehicle-system/services/ingest/internal/rabbitmq"
+	"vehicle-system/services/ingest/internal/repository"
+	"vehicle-system/services/ingest/internal/service"
+	"vehicle-system/shared/database"
+	"vehicle-system/shared/models"
+
 	"github.com/joho/godotenv"
 )
 
-type Payload struct {
-	VehicleID string  `json:"vehicle_id"`
-	Latitude  float64 `json:"latitude"`
-	Longitude float64 `json:"longitude"`
-	Timestamp int64   `json:"timestamp"`
-}
-
-type Vehicle struct {
-	ID  string
-	Lat float64
-	Lng float64
-}
-
 func main() {
-	godotenv.Load(".env")
+	// load env
+	godotenv.Load(".env.docker")
 
+	// LOAD GEOFENCE CONFIG
+	geoLat, _ := strconv.ParseFloat(os.Getenv("GEOFENCE_LAT"), 64)
+	geoLng, _ := strconv.ParseFloat(os.Getenv("GEOFENCE_LNG"), 64)
+	geoRadius, _ := strconv.ParseFloat(os.Getenv("GEOFENCE_RADIUS"), 64)
+
+	log.Println("Geofence loaded:", geoLat, geoLng, geoRadius)
+
+	// connect DB
+	db, err := database.NewPostgres()
+	if err != nil {
+		log.Fatal(err)
+	}
+	repo := repository.NewVehicleLocationRepository(db)
+
+	// CONNECT RABBITMQ
+	ch := service.NewConnection()
+
+	// declare exchange + queue
+	err = ch.ExchangeDeclare(
+		"fleet.events",
+		"direct",
+		true,
+		false,
+		false,
+		false,
+		nil,
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	_, err = ch.QueueDeclare(
+		"geofence_alerts",
+		true,
+		false,
+		false,
+		false,
+		nil,
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	publisher := &rabbitmq.Publisher{Channel: ch}
+
+	// connect MQTT
 	broker := "tcp://" + os.Getenv("MQTT_HOST") + ":" + os.Getenv("MQTT_PORT")
-	fmt.Println("Broker:", broker)
+	client := mqtt.NewClient(broker)
 
-	opts := mqtt.NewClientOptions().AddBroker(broker)
-	opts.SetClientID("vehicle-simulator")
+	// state for anti-spam
+	var vehicleState = map[string]bool{}
 
-	client := mqtt.NewClient(opts)
+	// subscribe
+	mqtt.Subscribe(client, "/fleet/vehicle/+/location", func(msg mqtt.VehicleMessage) {
+		log.Println("received:", msg)
 
-	if token := client.Connect(); token.Wait() && token.Error() != nil {
-		panic(token.Error())
-	}
-
-	fmt.Println("Connected to MQTT")
-
-	// location for each vehicle
-	vehicles := []Vehicle{
-		{"B1234XYZ", -6.2090, 106.8460},
-		{"B5678ABC", -6.2100, 106.8470},
-		{"B9999ZZZ", -6.2075, 106.8445},
-	}
-
-	for {
-		for i := range vehicles {
-			v := &vehicles[i]
-
-			// random movement
-			v.Lat += (rand.Float64() - 0.5) * 0.0002
-			v.Lng += (rand.Float64() - 0.5) * 0.0002
-
-			payload := Payload{
-				VehicleID: v.ID,
-				Latitude:  v.Lat,
-				Longitude: v.Lng,
-				Timestamp: time.Now().Unix(),
-			}
-
-			body, _ := json.Marshal(payload)
-
-			topic := fmt.Sprintf("/fleet/vehicle/%s/location", v.ID)
-
-			token := client.Publish(topic, 0, false, body)
-			token.Wait()
-
-			fmt.Println("Published:", string(body))
+		// 1. Save Vehicle Location to DB
+		data := models.VehicleLocation{
+			VehicleID: msg.VehicleID,
+			Latitude:  msg.Latitude,
+			Longitude: msg.Longitude,
+			CreatedAt: time.Unix(msg.Timestamp, 0),
 		}
 
-		time.Sleep(2 * time.Second)
-	}
+		err := repo.Insert(&data)
+		if err != nil {
+			log.Println("DB insert error:", err)
+		}
+
+		// Calculate vehicle distance to GeoFence
+		dist := service.DistanceInMeters(
+			msg.Latitude,
+			msg.Longitude,
+			geoLat,
+			geoLng,
+		)
+
+		inside := dist <= geoRadius
+		prev := vehicleState[msg.VehicleID]
+
+		// Trigger the geofence only when vehicle enter the 50M perimeter
+		if inside && !prev {
+			log.Println("🚨 GEOFENCE ENTRY")
+
+			event := map[string]interface{}{
+				"vehicle_id": msg.VehicleID,
+				"event":      "geofence_entry",
+				"location": map[string]float64{
+					"latitude":  msg.Latitude,
+					"longitude": msg.Longitude,
+				},
+				"timestamp": msg.Timestamp,
+			}
+
+			err := publisher.PublishGeofence(event)
+			if err != nil {
+				log.Println("rabbit publish error:", err)
+			}
+		}
+
+		vehicleState[msg.VehicleID] = inside
+	})
+
+	select {} // keep running
 }
