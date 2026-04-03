@@ -7,10 +7,10 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/joho/godotenv"
 
-	"vehicle-system/shared/database"
 	"vehicle-system/services/api/internal/handler"
 	"vehicle-system/services/api/internal/repository"
 	"vehicle-system/services/api/internal/service"
+	"vehicle-system/shared/database"
 )
 
 func main() {
@@ -29,8 +29,8 @@ func main() {
 
 	app := fiber.New()
 
-	app.Get("/vehicles", h.GetVehicles)
-	app.Get("/vehicles/check-radius", h.CheckRadius)
+	app.Get("/vehicles/:vehicle_id/location", h.GetLastLocation)
+	app.Get("/vehicles/:vehicle_id/history", h.GetHistory)
 
 	log.Println("API running on :8080")
 	app.Listen(":8080")
