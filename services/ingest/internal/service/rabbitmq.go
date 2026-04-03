@@ -2,57 +2,48 @@ package service
 
 import (
 	"log"
+	"os"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-type RabbitMQ struct {
-	conn *amqp.Connection
-	ch   *amqp.Channel
-}
+func NewConnection() *amqp.Channel {
+	url := buildURL()
 
-func NewRabbitMQ(url string) *RabbitMQ {
 	var conn *amqp.Connection
 	var err error
 
-	for i := 0; i < 10; i++ {
+	for {
 		conn, err = amqp.Dial(url)
 		if err == nil {
 			break
 		}
 
-		log.Println("Waiting for RabbitMQ...", err)
+		log.Println("🐇 Waiting for RabbitMQ...", err)
 		time.Sleep(2 * time.Second)
-	}
-
-	if err != nil {
-		log.Fatal("RabbitMQ connection error:", err)
 	}
 
 	ch, err := conn.Channel()
 	if err != nil {
-		log.Fatal("Channel error:", err)
+		log.Fatal("❌ Channel error:", err)
 	}
 
-	log.Println("Connected to RabbitMQ")
+	log.Println("✅ Connected to RabbitMQ")
 
-	return &RabbitMQ{conn: conn, ch: ch}
+	return ch
 }
 
-func (r *RabbitMQ) Publish(message string) {
-	err := r.ch.Publish(
-		"",
-		"vehicle_events",
-		false,
-		false,
-		amqp.Publishing{
-			ContentType: "text/plain",
-			Body:        []byte(message),
-		},
-	)
+func buildURL() string {
+	host := os.Getenv("RABBITMQ_HOST")
+	port := os.Getenv("RABBITMQ_PORT")
 
-	if err != nil {
-		log.Println("publish error:", err)
+	if host == "" {
+		host = "rabbitmq"
 	}
+	if port == "" {
+		port = "5672"
+	}
+
+	return "amqp://guest:guest@" + host + ":" + port + "/"
 }

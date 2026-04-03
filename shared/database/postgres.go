@@ -25,7 +25,7 @@ func NewPostgres() (*gorm.DB, error) {
 	var db *gorm.DB
 	var err error
 
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 30; i++ {
 		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
 		if err == nil {
 			log.Println("Connected to PostgreSQL")

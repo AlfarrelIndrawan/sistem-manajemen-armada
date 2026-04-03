@@ -14,15 +14,11 @@ import (
 	"vehicle-system/shared/models"
 
 	"github.com/joho/godotenv"
-	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 func main() {
 	// load env
-	err := godotenv.Load(".env.docker")
-	if err != nil {
-		log.Println("no .env file found")
-	}
+	godotenv.Load(".env.docker")
 
 	// LOAD GEOFENCE CONFIG
 	geoLat, _ := strconv.ParseFloat(os.Getenv("GEOFENCE_LAT"), 64)
@@ -39,17 +35,7 @@ func main() {
 	repo := repository.NewVehicleLocationRepository(db)
 
 	// CONNECT RABBITMQ
-	rabbitURL := os.Getenv("RABBITMQ_URL")
-
-	conn, err := amqp.Dial(rabbitURL)
-	if err != nil {
-		log.Fatal("RabbitMQ connection error:", err)
-	}
-
-	ch, err := conn.Channel()
-	if err != nil {
-		log.Fatal("Channel error:", err)
-	}
+	ch := service.NewConnection()
 
 	// declare exchange + queue
 	err = ch.ExchangeDeclare(

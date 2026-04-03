@@ -37,6 +37,7 @@ services:
     depends_on:
       - mqtt
       - postgres
+      - rabbitmq
     env_file:
       - .env.docker
 
