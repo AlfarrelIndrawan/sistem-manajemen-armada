@@ -1,127 +1,78 @@
 package main
 
 import (
-	"log"
+	"encoding/json"
+	"fmt"
+	"math/rand"
 	"os"
-	"strconv"
 	"time"
 
-	"vehicle-system/services/ingest/internal/mqtt"
-	"vehicle-system/services/ingest/internal/rabbitmq"
-	"vehicle-system/services/ingest/internal/repository"
-	"vehicle-system/services/ingest/internal/service"
-	"vehicle-system/shared/database"
-	"vehicle-system/shared/models"
-
+	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/joho/godotenv"
 )
 
+type Payload struct {
+	VehicleID string  `json:"vehicle_id"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Timestamp int64   `json:"timestamp"`
+}
+
+type Vehicle struct {
+	ID  string
+	Lat float64
+	Lng float64
+}
+
 func main() {
-	// load env
-	godotenv.Load(".env.docker")
+	godotenv.Load(".env")
 
-	// LOAD GEOFENCE CONFIG
-	geoLat, _ := strconv.ParseFloat(os.Getenv("GEOFENCE_LAT"), 64)
-	geoLng, _ := strconv.ParseFloat(os.Getenv("GEOFENCE_LNG"), 64)
-	geoRadius, _ := strconv.ParseFloat(os.Getenv("GEOFENCE_RADIUS"), 64)
-
-	log.Println("Geofence loaded:", geoLat, geoLng, geoRadius)
-
-	// connect DB
-	db, err := database.NewPostgres()
-	if err != nil {
-		log.Fatal(err)
-	}
-	repo := repository.NewVehicleLocationRepository(db)
-
-	// CONNECT RABBITMQ
-	ch := service.NewConnection()
-
-	// declare exchange + queue
-	err = ch.ExchangeDeclare(
-		"fleet.events",
-		"direct",
-		true,
-		false,
-		false,
-		false,
-		nil,
-	)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	_, err = ch.QueueDeclare(
-		"geofence_alerts",
-		true,
-		false,
-		false,
-		false,
-		nil,
-	)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	publisher := &rabbitmq.Publisher{Channel: ch}
-
-	// connect MQTT
 	broker := "tcp://" + os.Getenv("MQTT_HOST") + ":" + os.Getenv("MQTT_PORT")
-	client := mqtt.NewClient(broker)
+	fmt.Println("Broker:", broker)
 
-	// state for anti-spam
-	var vehicleState = map[string]bool{}
+	opts := mqtt.NewClientOptions().AddBroker(broker)
+	opts.SetClientID("vehicle-simulator")
 
-	// subscribe
-	mqtt.Subscribe(client, "/fleet/vehicle/+/location", func(msg mqtt.VehicleMessage) {
-		log.Println("received:", msg)
+	client := mqtt.NewClient(opts)
 
-		// 1. Save Vehicle Location to DB
-		data := models.VehicleLocation{
-			VehicleID: msg.VehicleID,
-			Latitude:  msg.Latitude,
-			Longitude: msg.Longitude,
-			CreatedAt: time.Unix(msg.Timestamp, 0),
-		}
+	if token := client.Connect(); token.Wait() && token.Error() != nil {
+		panic(token.Error())
+	}
 
-		err := repo.Insert(&data)
-		if err != nil {
-			log.Println("DB insert error:", err)
-		}
+	fmt.Println("Connected to MQTT")
 
-		// Calculate vehicle distance to GeoFence
-		dist := service.DistanceInMeters(
-			msg.Latitude,
-			msg.Longitude,
-			geoLat,
-			geoLng,
-		)
+	// location for each vehicle
+	vehicles := []Vehicle{
+		{"B1234XYZ", -6.2090, 106.8460},
+		{"B5678ABC", -6.2100, 106.8470},
+		{"B9999ZZZ", -6.2075, 106.8445},
+	}
 
-		inside := dist <= geoRadius
-		prev := vehicleState[msg.VehicleID]
+	for {
+		for i := range vehicles {
+			v := &vehicles[i]
 
-		// Trigger the geofence only when vehicle enter the 50M perimeter
-		if inside && !prev {
-			log.Println("🚨 GEOFENCE ENTRY")
+			// random movement
+			v.Lat += (rand.Float64() - 0.5) * 0.0002
+			v.Lng += (rand.Float64() - 0.5) * 0.0002
 
-			event := map[string]interface{}{
-				"vehicle_id": msg.VehicleID,
-				"event":      "geofence_entry",
-				"location": map[string]float64{
-					"latitude":  msg.Latitude,
-					"longitude": msg.Longitude,
-				},
-				"timestamp": msg.Timestamp,
+			payload := Payload{
+				VehicleID: v.ID,
+				Latitude:  v.Lat,
+				Longitude: v.Lng,
+				Timestamp: time.Now().Unix(),
 			}
 
-			err := publisher.PublishGeofence(event)
-			if err != nil {
-				log.Println("rabbit publish error:", err)
-			}
+			body, _ := json.Marshal(payload)
+
+			topic := fmt.Sprintf("/fleet/vehicle/%s/location", v.ID)
+
+			token := client.Publish(topic, 0, false, body)
+			token.Wait()
+
+			fmt.Println("Published:", string(body))
 		}
 
-		vehicleState[msg.VehicleID] = inside
-	})
-
-	select {} // keep running
+		time.Sleep(2 * time.Second)
+	}
 }
