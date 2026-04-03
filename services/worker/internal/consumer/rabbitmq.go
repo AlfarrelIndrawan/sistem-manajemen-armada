@@ -1,6 +1,7 @@
 package consumer
 
 import (
+	"encoding/json"
 	"log"
 	"time"
 
@@ -39,11 +40,11 @@ func NewConsumer(url string) *Consumer {
 
 	return &Consumer{conn: conn, ch: ch}
 }
-
 func (c *Consumer) Start() {
-	// declare queue (harus sama dengan publisher)
-	q, err := c.ch.QueueDeclare(
-		"vehicle_events",
+	// ✅ declare exchange
+	err := c.ch.ExchangeDeclare(
+		"fleet.events",
+		"direct",
 		true,
 		false,
 		false,
@@ -51,29 +52,59 @@ func (c *Consumer) Start() {
 		nil,
 	)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("Exchange declare error:", err)
 	}
 
-	msgs, err := c.ch.Consume(
-		q.Name,
-		"",
-		true, // auto-ack
+	// ✅ declare queue
+	q, err := c.ch.QueueDeclare(
+		"geofence_alerts",
+		true,
 		false,
 		false,
 		false,
 		nil,
 	)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("Queue declare error:", err)
 	}
 
-	log.Println("Worker listening to queue...")
+	// ✅ bind queue ke exchange
+	err = c.ch.QueueBind(
+		q.Name,
+		"geofence_alerts", // routing key
+		"fleet.events",
+		false,
+		nil,
+	)
+	if err != nil {
+		log.Fatal("Queue bind error:", err)
+	}
+
+	// ✅ consume
+	msgs, err := c.ch.Consume(
+		q.Name,
+		"",
+		true,
+		false,
+		false,
+		false,
+		nil,
+	)
+	if err != nil {
+		log.Fatal("Consume error:", err)
+	}
+
+	log.Println("🚀 Worker listening to geofence_alerts...")
 
 	forever := make(chan bool)
 
 	go func() {
 		for d := range msgs {
-			log.Println("Received event:", string(d.Body))
+			log.Println("📩 Geofence Event:", string(d.Body))
+			var event map[string]interface{}
+			json.Unmarshal(d.Body, &event)
+
+			log.Println("Vehicle:", event["vehicle_id"])
 		}
 	}()
 

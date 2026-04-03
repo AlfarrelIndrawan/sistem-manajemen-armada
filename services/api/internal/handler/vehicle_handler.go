@@ -4,18 +4,16 @@ import (
 	"strconv"
 
 	"vehicle-system/services/api/internal/repository"
-	"vehicle-system/services/api/internal/service"
 
 	"github.com/gofiber/fiber/v2"
 )
 
 type VehicleHandler struct {
 	repo *repository.VehicleRepository
-	rmq  *service.RabbitMQ
 }
 
-func NewVehicleHandler(r *repository.VehicleRepository, rmq *service.RabbitMQ) *VehicleHandler {
-	return &VehicleHandler{repo: r, rmq: rmq}
+func NewVehicleHandler(r *repository.VehicleRepository) *VehicleHandler {
+	return &VehicleHandler{repo: r}
 }
 
 func (h *VehicleHandler) GetLastLocation(c *fiber.Ctx) error {

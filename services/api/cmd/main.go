@@ -2,14 +2,12 @@ package main
 
 import (
 	"log"
-	"os"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/joho/godotenv"
 
 	"vehicle-system/services/api/internal/handler"
 	"vehicle-system/services/api/internal/repository"
-	"vehicle-system/services/api/internal/service"
 	"vehicle-system/shared/database"
 )
 
@@ -23,9 +21,7 @@ func main() {
 
 	repo := repository.NewVehicleRepository(db)
 
-	rmq := service.NewRabbitMQ("amqp://guest:guest@" + os.Getenv("RABBITMQ_HOST") + ":5672/")
-
-	h := handler.NewVehicleHandler(repo, rmq)
+	h := handler.NewVehicleHandler(repo)
 
 	app := fiber.New()
 

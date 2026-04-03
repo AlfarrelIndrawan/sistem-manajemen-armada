@@ -2,8 +2,8 @@ package service
 
 import "math"
 
-func Haversine(lat1, lon1, lat2, lon2 float64) float64 {
-	const R = 6371 // km
+func DistanceInMeters(lat1, lon1, lat2, lon2 float64) float64 {
+	const R = 6371000
 
 	dLat := (lat2 - lat1) * math.Pi / 180
 	dLon := (lon2 - lon1) * math.Pi / 180
