@@ -48,7 +48,6 @@ services:
     container_name: api
     depends_on:
       - postgres
-      - rabbitmq
     ports:
       - "8080:8080"
     env_file:
