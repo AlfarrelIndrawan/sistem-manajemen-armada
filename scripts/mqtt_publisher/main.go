@@ -18,10 +18,17 @@ type Payload struct {
 	Timestamp int64   `json:"timestamp"`
 }
 
+type Vehicle struct {
+	ID  string
+	Lat float64
+	Lng float64
+}
+
 func main() {
 	godotenv.Load(".env")
+
 	broker := "tcp://" + os.Getenv("MQTT_HOST") + ":" + os.Getenv("MQTT_PORT")
-	fmt.Println(broker)
+	fmt.Println("Broker:", broker)
 
 	opts := mqtt.NewClientOptions().AddBroker(broker)
 	opts.SetClientID("vehicle-simulator")
@@ -34,33 +41,37 @@ func main() {
 
 	fmt.Println("Connected to MQTT")
 
-	// titik awal (sekitar Jakarta)
-	lat := -6.2090
-	lng := 106.8460
+	// location for each vehicle
+	vehicles := []Vehicle{
+		{"B1234XYZ", -6.2090, 106.8460},
+		{"B5678ABC", -6.2100, 106.8470},
+		{"B9999ZZZ", -6.2075, 106.8445},
+	}
 
 	for {
-		vehicleIDs := []string{"B1234XYZ", "B5678ABC", "B9999ZZZ"}
-		vehicleID := vehicleIDs[rand.Intn(len(vehicleIDs))]
+		for i := range vehicles {
+			v := &vehicles[i]
 
-		// 🔥 simulasi gerak random kecil
-		lat += (rand.Float64() - 0.5) * 0.0002
-		lng += (rand.Float64() - 0.5) * 0.0002
+			// random movement
+			v.Lat += (rand.Float64() - 0.5) * 0.0002
+			v.Lng += (rand.Float64() - 0.5) * 0.0002
 
-		payload := Payload{
-			VehicleID: vehicleID,
-			Latitude:  lat,
-			Longitude: lng,
-			Timestamp: time.Now().Unix(),
+			payload := Payload{
+				VehicleID: v.ID,
+				Latitude:  v.Lat,
+				Longitude: v.Lng,
+				Timestamp: time.Now().Unix(),
+			}
+
+			body, _ := json.Marshal(payload)
+
+			topic := fmt.Sprintf("/fleet/vehicle/%s/location", v.ID)
+
+			token := client.Publish(topic, 0, false, body)
+			token.Wait()
+
+			fmt.Println("Published:", string(body))
 		}
-
-		body, _ := json.Marshal(payload)
-
-		topic := fmt.Sprintf("/fleet/vehicle/%s/location", vehicleID)
-
-		token := client.Publish(topic, 0, false, body)
-		token.Wait()
-
-		fmt.Println("Published:", string(body))
 
 		time.Sleep(2 * time.Second)
 	}
